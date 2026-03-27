@@ -121,7 +121,8 @@ def main():
 
         # ── 3. Screenshot del dashboard (parte superior) ──────────────────────
         logger.info("Generando dashboard_screenshot_01.png (parte superior)...")
-        page.goto("http://localhost:8080", wait_until="networkidle", timeout=15000)
+        _dashboard_url = os.environ.get("DASHBOARD_URL", "http://localhost:8080")
+        page.goto(_dashboard_url, wait_until="networkidle", timeout=15000)
         time.sleep(2)
         out_d1 = os.path.join(DASH_DIR, "dashboard_screenshot_01.png")
         page.screenshot(path=out_d1, clip={"x": 0, "y": 0, "width": 1300, "height": 700})

@@ -15,7 +15,9 @@ from utils import get_logger
 
 logger = get_logger("01_setup_database")
 
-DATABASE_URL = "postgresql://xyz_admin:1234@localhost:5440/proyecto_transacciones_data"
+_DB_HOST = os.environ.get("DB_HOST", "localhost")
+_DB_PORT = os.environ.get("DB_PORT", "5440")
+DATABASE_URL = f"postgresql://xyz_admin:1234@{_DB_HOST}:{_DB_PORT}/proyecto_transacciones_data"
 
 # ==============================================================================
 # DATOS DE REFERENCIA — CARRERAS Y FACULTADES DE LA XYZ

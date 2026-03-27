@@ -31,6 +31,26 @@ services:
     depends_on:
       - postgres
 
+  pipeline:
+    build: .
+    container_name: xyz_pipeline
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DASHBOARD_URL: http://dashboard
+      RUNNING_IN_CONTAINER: "1"
+    volumes:
+      - ./data:/app/data
+      - ./dashboards:/app/dashboards
+      - ./docs:/app/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dashboard:
+        condition: service_started
+    profiles:
+      - pipeline
+
 volumes:
   xyz_pgdata:
     driver: local

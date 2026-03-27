@@ -21,7 +21,9 @@ from utils import get_logger
 
 logger = get_logger("02_generate_raw_json")
 
-DATABASE_URL = "postgresql://xyz_admin:1234@localhost:5440/proyecto_transacciones_data"
+_DB_HOST = os.environ.get("DB_HOST", "localhost")
+_DB_PORT = os.environ.get("DB_PORT", "5440")
+DATABASE_URL = f"postgresql://xyz_admin:1234@{_DB_HOST}:{_DB_PORT}/proyecto_transacciones_data"
 
 RAW_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
 os.makedirs(RAW_DIR, exist_ok=True)

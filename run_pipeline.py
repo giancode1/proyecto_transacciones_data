@@ -1,12 +1,12 @@
 """
 run_pipeline.py
 ---------------
-Orquestador completo del pipeline ETL.
-Levanta Docker (PostgreSQL + nginx) si no están corriendo,
-espera a que la base de datos esté lista y ejecuta todos los scripts en orden.
+Punto de entrada único del proyecto.
 
-Uso:
-    python3 run_pipeline.py          (desde la raíz del proyecto)
+- Fuera del contenedor: construye la imagen, levanta los servicios Docker
+  y ejecuta este mismo script dentro del contenedor Python.
+- Dentro del contenedor: espera a PostgreSQL y ejecuta todos los scripts ETL.
+
 """
 
 import os
@@ -23,18 +23,30 @@ logging.basicConfig(
 )
 logger = logging.getLogger("run_pipeline")
 
-# ── Rutas base ────────────────────────────────────────────────────────────────
 ROOT_DIR    = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = os.path.join(ROOT_DIR, "scripts")
-VENV_PYTHON = os.path.join(ROOT_DIR, "venv", "bin", "python3")
+IN_CONTAINER = os.environ.get("RUNNING_IN_CONTAINER") == "1"
 
-# Usa el Python del venv si existe, si no el Python actual
-PYTHON = VENV_PYTHON if os.path.exists(VENV_PYTHON) else sys.executable
+# ── Modo lanzador (fuera del contenedor) ──────────────────────────────────────
+if not IN_CONTAINER:
+    logger.info("=" * 60)
+    logger.info("  PIPELINE - TRANSACCIONES MATRICULA XYZ")
+    logger.info("=" * 60)
 
-if PYTHON == VENV_PYTHON:
-    logger.info(f"Usando entorno virtual: {VENV_PYTHON}")
-else:
-    logger.warning("venv no encontrado — usando Python del sistema. Ejecuta: bash setup_venv.sh")
+    def _run(cmd):
+        logger.info(f">>> {' '.join(cmd)}")
+        result = subprocess.run(cmd, cwd=ROOT_DIR)
+        if result.returncode != 0:
+            logger.error(f"Fallo: {' '.join(cmd)}")
+            sys.exit(result.returncode)
+
+    _run(["docker", "compose", "build", "pipeline"])
+    _run(["docker", "compose", "up", "-d"])
+    _run(["docker", "compose", "run", "--rm", "pipeline"])
+    sys.exit(0)
+
+# ── Modo pipeline (dentro del contenedor) ─────────────────────────────────────
+PYTHON = sys.executable
 
 # Scripts donde un fallo debe detener el pipeline (datos dependientes)
 PIPELINE_SCRIPTS = [
@@ -44,53 +56,17 @@ PIPELINE_SCRIPTS = [
     "04_silver_integrated.py",
     "05_gold_layer.py",
     "06_load_postgres_gold.py",
-    "generate_diagrams.py",
 ]
 CRITICAL_SCRIPTS = {"01_setup_database.py", "02_generate_raw_json.py"}
 
-DB_HOST = "localhost"
-DB_PORT = 5440
-
-
-# ── Docker ────────────────────────────────────────────────────────────────────
-
-def docker_running(container_name):
-    """Devuelve True si el contenedor está en estado 'running'."""
-    result = subprocess.run(
-        ["docker", "inspect", "-f", "{{.State.Running}}", container_name],
-        capture_output=True, text=True
-    )
-    return result.stdout.strip() == "true"
-
-
-def ensure_docker():
-    """Levanta docker compose si xyz_postgres o xyz_dashboard no están corriendo."""
-    postgres_up  = docker_running("xyz_postgres")
-    dashboard_up = docker_running("xyz_dashboard")
-
-    if postgres_up and dashboard_up:
-        logger.info("Docker: xyz_postgres y xyz_dashboard ya están corriendo.")
-        return
-
-    if not postgres_up:
-        logger.info("Docker: xyz_postgres no está corriendo — ejecutando docker compose up -d ...")
-    if not dashboard_up:
-        logger.info("Docker: xyz_dashboard no está corriendo — ejecutando docker compose up -d ...")
-
-    result = subprocess.run(
-        ["docker", "compose", "up", "-d"],
-        cwd=ROOT_DIR,
-        capture_output=False,
-    )
-    if result.returncode != 0:
-        logger.error("docker compose up -d falló. Verifica que Docker Desktop esté abierto.")
-        sys.exit(1)
+DB_HOST = os.environ.get("DB_HOST", "localhost")
+DB_PORT = int(os.environ.get("DB_PORT", "5440"))
+DB_URL  = f"postgresql://xyz_admin:1234@{DB_HOST}:{DB_PORT}/proyecto_transacciones_data"
 
 
 def wait_for_postgres(max_wait=60):
     """Espera hasta que PostgreSQL acepte queries reales (no solo TCP)."""
     import psycopg2
-    DB_URL = "postgresql://xyz_admin:1234@localhost:5440/proyecto_transacciones_data"
     logger.info(f"Esperando a que PostgreSQL esté listo en {DB_HOST}:{DB_PORT} ...")
     deadline = time.time() + max_wait
     while time.time() < deadline:
@@ -112,7 +88,6 @@ def run_pipeline():
     logger.info("INICIANDO PIPELINE — TRANSACCIONES MATRICULA XYZ")
     logger.info("=" * 65)
 
-    ensure_docker()
     wait_for_postgres()
 
     failed       = []

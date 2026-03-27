@@ -54,10 +54,10 @@ GOLD      data/gold/          → tablas analíticas finales (.parquet + .csv)
 ```
 PROYECTO_TRANSACCIONES/
 ├── README.md
-├── requirements.txt              ← Dependencias Python
-├── setup_venv.sh                 ← Crea el entorno virtual (ejecutar una vez)
-├── run_pipeline.py               ← Orquestador principal
-├── docker-compose.yml            ← PostgreSQL (5440) + nginx (8080)
+├── requirements.txt              ← Dependencias Python (usadas dentro del contenedor)
+├── Dockerfile                    ← Imagen Python con todas las dependencias
+├── run_pipeline.py               ← Punto de entrada único
+├── docker-compose.yml            ← PostgreSQL (5440) + nginx (8080) + pipeline
 ├── init_db/
 │   └── 01_schema_seed.sql        ← Esquema inicial de la BD
 ├── docs/
@@ -76,8 +76,7 @@ PROYECTO_TRANSACCIONES/
 │   ├── 03_silver_standardized.py ← Raw → Silver/standardized
 │   ├── 04_silver_integrated.py   ← Silver/std → Silver/integrated
 │   ├── 05_gold_layer.py          ← Silver/integrated → Gold
-│   ├── 06_load_postgres_gold.py  ← Carga tablas Gold a PostgreSQL
-│   └── generate_diagrams.py      ← Genera imágenes de diagramas y screenshots
+│   └── 06_load_postgres_gold.py  ← Carga tablas Gold a PostgreSQL
 ├── dashboards/
 │   └── dashboard.html            ← Dashboard interactivo HTML
 └── nginx/
@@ -90,29 +89,28 @@ PROYECTO_TRANSACCIONES/
 
 ### Requisitos previos
 - Docker Desktop instalado y en ejecución
-- Python 3.9+
+- Python 3.9+ (solo para lanzar el proyecto)
 
-### Paso 1 — Instalar dependencias (solo la primera vez)
+> No se necesita instalar librerías ni crear entornos virtuales.
+> Todo el entorno Python corre dentro de un contenedor Docker.
 
-```bash
-bash setup_venv.sh
-```
-
-Crea `venv/`, instala las librerías de `requirements.txt` e instala Chromium para Playwright.
-
-### Paso 2 — Ejecutar el pipeline
+### Ejecutar el pipeline
 
 ```bash
+# Windows
+python run_pipeline.py
+
+# Mac / Linux
 python3 run_pipeline.py
 ```
 
-El orquestador se encarga de todo automáticamente:
-1. Verifica si los contenedores Docker están corriendo; si no, ejecuta `docker compose up -d`
-2. Espera a que PostgreSQL esté listo para aceptar conexiones
-3. Ejecuta los 7 scripts en orden
-4. Si un script crítico (01 o 02) falla, detiene el pipeline
+Eso es todo. El script se encarga de:
+1. Construir la imagen Docker con Python y todas las dependencias
+2. Levantar PostgreSQL y el dashboard (`docker compose up -d`)
+3. Ejecutar los 7 scripts ETL dentro del contenedor
+4. Detener el pipeline si un script crítico (01 o 02) falla
 
-### Paso 3 — Ver el dashboard
+### Ver el dashboard
 
 Abrir en el navegador:
 
