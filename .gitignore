@@ -1,0 +1,26 @@
+# Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Datos generados por el pipeline (se regeneran con run_pipeline.py)
+data/raw/
+data/silver/
+data/gold/
+
+# Playwright
+playwright/.local-browsers/
+
+# MacOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDEs
+.vscode/
+.idea/

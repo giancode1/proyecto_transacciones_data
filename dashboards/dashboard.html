@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — Transacciones de Matrícula XYZ</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; color: #333; }
+
+    header {
+      background: linear-gradient(135deg, #1a5276, #2e86c1);
+      color: white; padding: 24px 32px;
+    }
+    header h1 { font-size: 1.6rem; font-weight: 700; }
+    header p  { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+
+    .filter-bar {
+      background: #154360; padding: 14px 32px;
+      display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .filter-bar label { color: rgba(255,255,255,0.85); font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
+    .filter-bar select {
+      padding: 7px 14px; border-radius: 8px; border: none;
+      font-size: 0.88rem; background: white; color: #1a5276;
+      font-weight: 600; cursor: pointer; min-width: 240px;
+    }
+    .filter-bar select:focus { outline: 2px solid #2e86c1; }
+    #filter-badge {
+      background: rgba(255,255,255,0.15); color: white;
+      padding: 4px 12px; border-radius: 20px; font-size: 0.78rem;
+    }
+
+    .kpi-bar {
+      display: flex; gap: 16px; padding: 20px 32px;
+      background: #1a5276; flex-wrap: wrap;
+    }
+    .kpi {
+      background: rgba(255,255,255,0.15); border-radius: 10px;
+      padding: 14px 22px; color: white; flex: 1; text-align: center; min-width: 140px;
+    }
+    .kpi .value { font-size: 1.8rem; font-weight: 700; }
+    .kpi .label { font-size: 0.78rem; opacity: 0.85; margin-top: 4px; }
+
+    .grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 20px; padding: 24px 32px; max-width: 1300px; margin: 0 auto;
+    }
+    .card {
+      background: white; border-radius: 12px; padding: 20px 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .card.full { grid-column: 1 / -1; }
+    .card h2  { font-size: 1rem; font-weight: 600; color: #1a5276; margin-bottom: 4px; }
+    .card .sub { font-size: 0.78rem; color: #888; margin-bottom: 16px; }
+    canvas { max-height: 300px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 8px; }
+    th { background: #1a5276; color: white; padding: 8px 12px; text-align: left; }
+    td { padding: 7px 12px; border-bottom: 1px solid #eee; }
+    tr:hover td { background: #f8f9fa; }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+    .badge.critica { background: #fde8e8; color: #c0392b; }
+    .badge.normal  { background: #e8f5e9; color: #27ae60; }
+
+    #loading {
+      position: fixed; inset: 0; background: rgba(26,82,118,0.92);
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; color: white; z-index: 999;
+    }
+    #loading .spinner {
+      width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.3);
+      border-top-color: white; border-radius: 50%;
+      animation: spin 0.8s linear infinite; margin-bottom: 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { font-size: 1rem; opacity: 0.9; }
+
+    footer { text-align: center; padding: 20px; font-size: 0.78rem; color: #aaa; }
+
+    @media (max-width: 768px) {
+      .grid { grid-template-columns: 1fr; }
+      .card.full { grid-column: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Cargando datos desde la capa Gold…</p>
+</div>
+
+<header>
+  <h1>Análisis de Transacciones de Matrícula — XYZ</h1>
+  <p>Universidad XYZ · Dashboard de Escalamiento de Infraestructura</p>
+</header>
+
+<div class="filter-bar">
+  <label>Filtrar por carrera:</label>
+  <select id="select-carrera">
+    <option value="__all__">Todas las carreras</option>
+  </select>
+  <span id="filter-badge">Total: —</span>
+</div>
+
+<div class="kpi-bar">
+  <div class="kpi"><div class="value" id="kpi-total">—</div><div class="label">Total Transacciones</div></div>
+  <div class="kpi"><div class="value" id="kpi-aprobadas">—</div><div class="label">Tasa Aprobación</div></div>
+  <div class="kpi"><div class="value" id="kpi-pico">—</div><div class="label">Hora Pico</div></div>
+  <div class="kpi"><div class="value" id="kpi-dia">—</div><div class="label">Día Más Cargado</div></div>
+  <div class="kpi"><div class="value" id="kpi-criticas">—</div><div class="label">Franjas Críticas</div></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Transacciones por Hora del Día</h2>
+    <p class="sub">Pregunta 1 · Identifica las horas de mayor carga para escalar recursos</p>
+    <canvas id="chart-horas"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>Carga por Día de la Semana</h2>
+    <p class="sub">Pregunta 2 · Permite planificar mantenimientos en días de baja demanda</p>
+    <canvas id="chart-dias"></canvas>
+  </div>
+
+  <div class="card full">
+    <h2>Volumen de Transacciones por Carrera</h2>
+    <p class="sub">Pregunta 4 · Carreras que generan mayor presión sobre el sistema de pagos</p>
+    <canvas id="chart-carreras"></canvas>
+  </div>
+
+  <div class="card full">
+    <h2>Franjas Horarias Críticas (alto volumen + alta tasa de rechazo)</h2>
+    <p class="sub">Pregunta 6 · Ventanas donde la infraestructura está más comprometida</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Franja</th><th>Transacciones</th><th>Aprobadas</th>
+          <th>Tasa Rechazo</th><th>Estado</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-franjas"></tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  Proyecto Integrador — Fundamentos de la Arquitectura de Datos ·
+  Datos cargados desde <code>data/gold/</code> · Pipeline ETL ejecutado con Python
+</footer>
+
+<script>
+// ── Utilidad CSV ──────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+  return lines.slice(1).map(line => {
+    const vals = line.split(',').map(v => v.trim().replace(/"/g, ''));
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = vals[i]; });
+    return obj;
+  });
+}
+async function fetchCSV(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`No se pudo cargar ${path} (${r.status})`);
+  return parseCSV(await r.text());
+}
+
+// ── Colores ───────────────────────────────────────────────────────────────────
+const COLOR_PRIMARY = '#2e86c1';
+const COLOR_DANGER  = '#c0392b';
+const DIAS_ORDER    = ['Lunes','Martes','Miercoles','Jueves','Viernes','Sabado','Domingo'];
+const FACULTY_COLORS = {
+  'Ciencias De La Tierra': '#1a5276',
+  'Ciencias Sociales':     '#117a65',
+  'Ciencias De La Vida':   '#7d6608',
+};
+
+// ── Instancias de Chart (para destruir y redibujar al filtrar) ────────────────
+let chartHoras, chartDias, chartCarreras;
+
+// ── Datos globales ────────────────────────────────────────────────────────────
+let allFact = [], preHoras = [], preDias = [], preCarreras = [], preFranjas = [];
+
+// ── Agrega fact por hora ──────────────────────────────────────────────────────
+function agruparPorHora(rows) {
+  const map = {};
+  for (let h = 0; h < 24; h++) map[h] = { total: 0, aprobadas: 0 };
+  rows.forEach(r => {
+    const h = parseInt(r.hora_dia);
+    map[h].total++;
+    if (r.is_approved === '1') map[h].aprobadas++;
+  });
+  return Array.from({length: 24}, (_, h) => ({
+    hora_dia: h,
+    total_transacciones: map[h].total,
+    tasa_aprobacion_pct: map[h].total > 0
+      ? (map[h].aprobadas / map[h].total * 100).toFixed(2) : '0',
+  }));
+}
+
+// ── Agrega fact por día ───────────────────────────────────────────────────────
+function agruparPorDia(rows) {
+  const map = {};
+  DIAS_ORDER.forEach(d => { map[d] = { total: 0, aprobadas: 0 }; });
+  const DIA_MAP = {
+    'Monday':'Lunes','Tuesday':'Martes','Wednesday':'Miercoles',
+    'Thursday':'Jueves','Friday':'Viernes','Saturday':'Sabado','Sunday':'Domingo',
+  };
+  rows.forEach(r => {
+    const label = r.dia_semana_es || DIA_MAP[r.dia_semana] || r.dia_semana;
+    if (!map[label]) map[label] = { total: 0, aprobadas: 0 };
+    map[label].total++;
+    if (r.is_approved === '1') map[label].aprobadas++;
+  });
+  return DIAS_ORDER.map(d => ({
+    dia_semana_es: d,
+    total_transacciones: map[d] ? map[d].total : 0,
+    tasa_aprobacion_pct: map[d] && map[d].total > 0
+      ? (map[d].aprobadas / map[d].total * 100).toFixed(2) : '0',
+  }));
+}
+
+// ── Agrega fact por franja 2h ─────────────────────────────────────────────────
+function agruparPorFranja(rows) {
+  const map = {};
+  for (let f = 0; f < 24; f += 2) map[f] = { total: 0, aprobadas: 0 };
+  rows.forEach(r => {
+    const h = parseInt(r.hora_dia);
+    const f = h - (h % 2);
+    map[f].total++;
+    if (r.is_approved === '1') map[f].aprobadas++;
+  });
+  const totals = Object.values(map).map(v => v.total).filter(v => v > 0);
+  totals.sort((a, b) => a - b);
+  const p60 = totals[Math.floor(totals.length * 0.6)] || 0;
+  const rechazos = Object.values(map).map(v =>
+    v.total > 0 ? (1 - v.aprobadas / v.total) * 100 : 0
+  ).filter(v => v > 0);
+  rechazos.sort((a, b) => a - b);
+  const r60 = rechazos[Math.floor(rechazos.length * 0.6)] || 0;
+
+  return Object.entries(map).map(([f, v]) => {
+    const fi = parseInt(f);
+    const rechazo = v.total > 0 ? (1 - v.aprobadas / v.total) * 100 : 0;
+    const critica = v.total >= p60 && rechazo >= r60;
+    return {
+      franja_2h: fi,
+      franja_label: `${String(fi).padStart(2,'0')}:00 - ${String(fi+2).padStart(2,'0')}:00`,
+      total_transacciones: v.total,
+      transacciones_aprobadas: v.aprobadas,
+      tasa_rechazo_pct: rechazo.toFixed(2),
+      es_franja_critica: critica ? 'True' : 'False',
+    };
+  }).sort((a, b) => a.franja_2h - b.franja_2h);
+}
+
+// ── Renderiza todos los componentes con los datos filtrados ───────────────────
+function renderAll(rows, horasData, diasData, carrerasData, franjasData) {
+  // KPIs
+  const total     = rows.length;
+  const aprobadas = rows.filter(r => r.is_approved === '1').length;
+  const tasa      = total > 0 ? (aprobadas / total * 100).toFixed(1) : '0.0';
+  const horaPico  = horasData.reduce((a, b) =>
+    parseInt(a.total_transacciones) > parseInt(b.total_transacciones) ? a : b
+  );
+  const diaPico   = diasData.reduce((a, b) =>
+    parseInt(a.total_transacciones) > parseInt(b.total_transacciones) ? a : b
+  );
+  const nCriticas = franjasData.filter(r => r.es_franja_critica === 'True').length;
+
+  document.getElementById('kpi-total').textContent     = total.toLocaleString();
+  document.getElementById('kpi-aprobadas').textContent = tasa + '%';
+  document.getElementById('kpi-pico').textContent      = horaPico.hora_dia + ':00 h';
+  document.getElementById('kpi-dia').textContent       = diaPico.dia_semana_es || diaPico.dia_semana;
+  document.getElementById('kpi-criticas').textContent  = nCriticas;
+  document.getElementById('filter-badge').textContent  = `Total: ${total.toLocaleString()} transacciones`;
+
+  // ── Gráfico horas ─────────────────────────────────────────────────────────
+  const maxVol = Math.max(...horasData.map(r => parseInt(r.total_transacciones)));
+  const p75    = maxVol * 0.7;
+  if (chartHoras) chartHoras.destroy();
+  chartHoras = new Chart(document.getElementById('chart-horas'), {
+    type: 'bar',
+    data: {
+      labels: horasData.map(r => r.hora_dia + ':00'),
+      datasets: [{
+        label: 'Transacciones',
+        data: horasData.map(r => parseInt(r.total_transacciones)),
+        backgroundColor: horasData.map(r =>
+          parseInt(r.total_transacciones) >= p75 ? COLOR_DANGER : COLOR_PRIMARY
+        ),
+        borderRadius: 4,
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            afterLabel: ctx => `Aprobación: ${parseFloat(horasData[ctx.dataIndex].tasa_aprobacion_pct).toFixed(1)}%`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { font: { size: 10 } } },
+        y: { beginAtZero: true, title: { display: true, text: 'Transacciones' } },
+      },
+    },
+  });
+
+  // ── Gráfico días ──────────────────────────────────────────────────────────
+  if (chartDias) chartDias.destroy();
+  chartDias = new Chart(document.getElementById('chart-dias'), {
+    type: 'bar',
+    data: {
+      labels: diasData.map(r => r.dia_semana_es || r.dia_semana),
+      datasets: [{
+        label: 'Transacciones',
+        data: diasData.map(r => parseInt(r.total_transacciones)),
+        backgroundColor: COLOR_PRIMARY,
+        borderRadius: 4,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true, title: { display: true, text: 'Transacciones' } } },
+    },
+  });
+
+  // ── Gráfico carreras ──────────────────────────────────────────────────────
+  const carrerasOrdenadas = [...carrerasData].sort(
+    (a, b) => parseInt(b.total_transacciones) - parseInt(a.total_transacciones)
+  );
+  const selectedCarrera = document.getElementById('select-carrera').value;
+  if (chartCarreras) chartCarreras.destroy();
+  chartCarreras = new Chart(document.getElementById('chart-carreras'), {
+    type: 'bar',
+    data: {
+      labels: carrerasOrdenadas.map(r => r.career_name),
+      datasets: [{
+        label: 'Transacciones',
+        data: carrerasOrdenadas.map(r => parseInt(r.total_transacciones)),
+        backgroundColor: carrerasOrdenadas.map(r => {
+          const base = FACULTY_COLORS[r.faculty_name] || '#555';
+          if (selectedCarrera !== '__all__' && r.career_name !== selectedCarrera)
+            return base + '44';
+          return base;
+        }),
+        borderRadius: 4,
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            afterLabel: ctx => {
+              const row = carrerasOrdenadas[ctx.dataIndex];
+              return [
+                `Facultad: ${row.faculty_name}`,
+                `Aprobación: ${parseFloat(row.tasa_aprobacion_pct).toFixed(1)}%`,
+                `Monto promedio: $${parseFloat(row.monto_promedio_tx || 0).toFixed(0)}`,
+              ];
+            }
+          }
+        }
+      },
+      scales: { y: { beginAtZero: true, title: { display: true, text: 'Transacciones' } } },
+    },
+  });
+
+  // ── Tabla franjas ─────────────────────────────────────────────────────────
+  const tbody = document.getElementById('tbody-franjas');
+  tbody.innerHTML = '';
+  franjasData.sort((a, b) => parseInt(a.franja_2h) - parseInt(b.franja_2h)).forEach(r => {
+    const critica = r.es_franja_critica === 'True';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${r.franja_label}</strong></td>
+      <td>${parseInt(r.total_transacciones).toLocaleString()}</td>
+      <td>${parseInt(r.transacciones_aprobadas).toLocaleString()}</td>
+      <td>${parseFloat(r.tasa_rechazo_pct).toFixed(1)}%</td>
+      <td><span class="badge ${critica ? 'critica' : 'normal'}">${critica ? 'CRÍTICA' : 'Normal'}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Aplica el filtro seleccionado y redibuja ──────────────────────────────────
+function applyFilter() {
+  const carrera = document.getElementById('select-carrera').value;
+  if (carrera === '__all__') {
+    renderAll(allFact, preHoras, preDias, preCarreras, preFranjas);
+  } else {
+    const filtered = allFact.filter(r => r.career_name === carrera);
+    renderAll(
+      filtered,
+      agruparPorHora(filtered),
+      agruparPorDia(filtered),
+      preCarreras,                 // el gráfico de carreras siempre muestra todas
+      agruparPorFranja(filtered)
+    );
+  }
+}
+
+// ── Carga inicial ─────────────────────────────────────────────────────────────
+async function renderDashboard() {
+  try {
+    [preHoras, preDias, preCarreras, preFranjas, allFact] = await Promise.all([
+      fetchCSV('data/gld_picos_horarios.csv'),
+      fetchCSV('data/gld_carga_por_dia_semana.csv'),
+      fetchCSV('data/gld_volumen_por_carrera_facultad.csv'),
+      fetchCSV('data/gld_franjas_criticas.csv'),
+      fetchCSV('data/gld_fact_transacciones_matricula.csv'),
+    ]);
+
+    // Poblar selector de carreras
+    const select = document.getElementById('select-carrera');
+    const carreras = [...new Set(allFact.map(r => r.career_name))].filter(Boolean).sort();
+    carreras.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      select.appendChild(opt);
+    });
+    select.addEventListener('change', applyFilter);
+
+    // Render inicial con todos los datos
+    renderAll(allFact, preHoras, preDias, preCarreras, preFranjas);
+    document.getElementById('loading').style.display = 'none';
+
+  } catch (err) {
+    document.getElementById('loading').innerHTML =
+      `<div style="text-align:center;padding:40px">
+        <p style="font-size:1.2rem;margin-bottom:12px">⚠️ Error cargando datos</p>
+        <p style="opacity:0.8;font-size:0.9rem">${err.message}</p>
+        <p style="opacity:0.6;font-size:0.8rem;margin-top:16px">
+          Asegurate de haber ejecutado:<br>
+          <code>python3 run_pipeline.py</code>
+        </p>
+      </div>`;
+  }
+}
+
+renderDashboard();
+</script>
+</body>
+</html>
